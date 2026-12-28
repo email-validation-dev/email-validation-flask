@@ -1,0 +1,41 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "email-validation-flask"
+version = "1.1.7"
+description = "Flask extension, WTForms validator and JSON-route check for email-validation.org: refuses addresses that cannot receive email."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+authors = [{ name = "email-validation.org", email = "support@email-validation.org" }]
+keywords = ["email", "email validation", "flask", "wtforms", "validator"]
+classifiers = [
+  "Framework :: Flask",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Typing :: Typed",
+  "Topic :: Communications :: Email",
+]
+# flask: the app's own, stated as a range; the SDK is the one run-time dependency of ours
+# Werkzeug and Flask 3: only the releases with every published fix. Flask 2.3 is still accepted, from 2.3.3: it runs on
+# that Werkzeug, 2.3.2 does not
+dependencies = ["flask>=2.3.3,!=3.0.*,!=3.1.0,!=3.1.1,!=3.1.2,<4", "werkzeug>=3.1.9", "email-validation-sdk>=1.1,<2"]
+
+[project.optional-dependencies]
+# Deliverable() (email_validation_flask.forms), for WTForms and Flask-WTF forms
+wtforms = ["wtforms>=3.0,<4"]
+
+[project.urls]
+Homepage = "https://email-validation.org/"
+Documentation = "https://email-validation.org/docs/guides/flask/"
+Repository = "https://github.com/email-validation-dev/email-validation-flask"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/email_validation_flask"]
+
+[tool.hatch.build.targets.sdist]
+# An allowlist: only these files go into the source package (tests and the test lockfile are not shipped).
+include = ["src/email_validation_flask", "README.md", "CHANGELOG.md", "LICENSE", "pyproject.toml"]
