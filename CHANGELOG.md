@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.0] - 2026-12-30
+
+- `stop_on_remove`: also refuses every address whose result has the action `remove`, whatever its status and whatever
+  `stop_statuses` says. A known spam trap or complainer is `valid` with the action `remove`; the person gets the type
+  `email_refused` and a neutral sentence. An `unknown` result is never refused by it. It is off unless you set it, so
+  an update alone refuses nobody else. To turn it on: `EmailValidation(app, stop_on_remove=True)`, as the quick start
+  now does, or `EMAIL_VALIDATION_STOP_ON_REMOVE = True`; `Deliverable()` and `check_email()` take it too.
+
 ## [1.1.7] - 2026-12-24
 
 - Security fixes. Please update to 1.1.7.

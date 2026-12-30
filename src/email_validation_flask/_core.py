@@ -149,6 +149,12 @@ def stop_list(value: Iterable[str] | None, name: str = "stop_statuses") -> tuple
     return picked
 
 
+def on_remove(value: bool | None) -> bool | None:
+    if value is not None and not isinstance(value, bool):
+        raise TypeError("email-validation: stop_on_remove must be True or False")
+    return value
+
+
 def message_map(messages: Mapping[str, str] | None) -> dict[str, str]:
     if messages is None:
         return {}
@@ -210,14 +216,15 @@ class EmailCheck:
 
     ``checked``: our API answered with a result. ``stopped``: the address is refused (``check_email`` never returns
     one: it answers 422 or 503 instead). ``result``: the API's result as it sent it (``status``, ``reason``,
-    ``action``, ``did_you_mean`` …), or ``None``. ``not_checked``: why there is no result, or ``None``. ``result``
-    holds the address: it is left out of ``repr`` so a logged outcome does not carry it.
+    ``action``, ``did_you_mean`` …), or ``None``. ``not_checked``: why there is no result, or ``None``.
+    ``by_action``: True when only ``stop_on_remove`` refuses it, not its status. ``result`` holds the address: it is left out of ``repr`` so a logged outcome does not carry it.
     """
 
     checked: bool
     stopped: bool
     result: Mapping[str, Any] | None = dataclasses.field(default=None, repr=False)
     not_checked: NotChecked | None = None
+    by_action: bool = False
 
     @property
     def status(self) -> str | None:
@@ -236,7 +243,8 @@ class EmailRefused(UnprocessableEntity):
     A Werkzeug ``HTTPException``: raised in a view, Flask answers it as JSON, ``{"detail": [...]}``, unless the app has
     an error handler that matches it first (``EmailRefused``, ``422``, ``UnprocessableEntity`` or ``HTTPException``):
     that handler answers, and ``errors()`` (or ``data["detail"]``) gives it the refusals. Each error: ``type``
-    (``email_<status>``, ``email_missing`` or ``email_not_an_address``), ``loc``, ``msg`` and, for a status, ``ctx``
+    (``email_<status>``, ``email_refused`` for a ``valid`` address refused only for its action, ``email_missing`` or
+    ``email_not_an_address``), ``loc``, ``msg`` and, for a status, ``ctx``
     with ``status`` and ``did_you_mean`` (the API's suggested correction of a likely typo, or ``None``). ``str()`` leaves ``ctx`` out, so
     a logged error never holds an address.
     """
@@ -392,6 +400,7 @@ class Checker:
         *,
         base_url: str | None = None,
         stop_statuses: Iterable[str] = DEFAULT_STOP_STATUSES,
+        stop_on_remove: bool = False,
         fail_open: bool = True,
         check_timeout: int = 5,
         timeout: float | None = None,
@@ -415,9 +424,11 @@ class Checker:
             raise TypeError("email-validation: transport must be the SDK's synchronous transport (send and close)")
         stops = stop_list(stop_statuses)
         assert stops is not None
+        removes = on_remove(stop_on_remove)
         self._api_key = key
         self.base_url = endpoint_of(base_url)
         self.stop_statuses = stops
+        self.stop_on_remove = bool(removes)
         self.fail_open = fail_open
         self.check_timeout = check_timeout
         self.timeout = float(wait)
@@ -517,8 +528,10 @@ class Checker:
         )
         return why
 
-    def decide(self, email: str, stops: tuple[str, ...] | None = None) -> EmailCheck:
-        """The outcome for a well-shaped address: checked once per request, then judged by ``stops``."""
+    def decide(
+        self, email: str, stops: tuple[str, ...] | None = None, removes: bool | None = None
+    ) -> EmailCheck:
+        """The outcome for a well-shaped address: checked once per request, then judged by ``stops`` and ``removes``."""
         answer = self._answer(email)
         if isinstance(answer, NotChecked):
             return EmailCheck(checked=False, stopped=not self.fail_open, not_checked=answer)
@@ -526,18 +539,23 @@ class Checker:
         refused = status in (self.stop_statuses if stops is None else stops)
         if status == "unknown" and answer.get("reason") in NEVER_REFUSE_REASONS:
             refused = False
-        return EmailCheck(checked=True, stopped=refused, result=answer)
+        # an answer without an action, or with one we do not know, is never refused for it; nor is an unknown result
+        action = (self.stop_on_remove if removes is None else removes) and answer.get("action") == "remove"
+        by_action = action and not refused and status != "unknown"
+        return EmailCheck(checked=True, stopped=refused or by_action, result=answer, by_action=by_action)
 
     # refusals
 
     def refusal(self, loc: tuple[Any, ...], check: EmailCheck) -> dict[str, Any]:
         result = check.result or {}
         status = str(result.get("status"))
+        # a valid address refused only for its action: the answer says neither (``check.result`` has both, for your code)
+        neutral = check.by_action and status == "valid"
         return {
-            "type": f"email_{status}",
+            "type": "email_refused" if neutral else f"email_{status}",
             "loc": loc,
             "msg": self.messages[status],
-            "ctx": {"status": status, "did_you_mean": result.get("did_you_mean")},
+            "ctx": {"status": None if neutral else status, "did_you_mean": result.get("did_you_mean")},
         }
 
     def plain_refusal(self, loc: tuple[Any, ...], kind: Literal["missing", "not_an_address"]) -> dict[str, Any]:

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "email-validation-flask"
-version = "1.1.7"
+version = "1.2.0"
 description = "Flask extension, WTForms validator and JSON-route check for email-validation.org: refuses addresses that cannot receive email."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -29,7 +29,7 @@ dependencies = ["flask>=2.3.3,!=3.0.*,!=3.1.0,!=3.1.1,!=3.1.2,<4", "werkzeug>=3.
 wtforms = ["wtforms>=3.0,<4"]
 
 [project.urls]
-Homepage = "https://email-validation.org/"
+Homepage = "https://email-validation.org/docs/guides/flask/"
 Documentation = "https://email-validation.org/docs/guides/flask/"
 Repository = "https://github.com/email-validation-dev/email-validation-flask"
 

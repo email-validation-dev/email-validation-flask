@@ -19,6 +19,7 @@ from ._core import (
     empty_endpoint,
     hidden,
     is_address,
+    on_remove,
     stop_list,
 )
 
@@ -29,6 +30,7 @@ CONFIG_KEYS: Mapping[str, str] = {
     "api_key": "EMAIL_VALIDATION_API_KEY",
     "base_url": "EMAIL_VALIDATION_BASE_URL",
     "stop_statuses": "EMAIL_VALIDATION_STOP_STATUSES",
+    "stop_on_remove": "EMAIL_VALIDATION_STOP_ON_REMOVE",
     "fail_open": "EMAIL_VALIDATION_FAIL_OPEN",
     "check_timeout": "EMAIL_VALIDATION_CHECK_TIMEOUT",
     "timeout": "EMAIL_VALIDATION_TIMEOUT",
@@ -60,11 +62,13 @@ class EmailValidation:
     >>> ev = EmailValidation(app)       # or ev = EmailValidation(); ev.init_app(app) in an app factory
 
     Each app gets its own client and rules, from these arguments overlaid by its ``app.config``
-    (``EMAIL_VALIDATION_API_KEY``, ``_BASE_URL``, ``_STOP_STATUSES``, ``_FAIL_OPEN``, ``_CHECK_TIMEOUT``,
-    ``_TIMEOUT``, ``_MESSAGES``). ``api_key``: your key (default: the ``EV_API_KEY`` environment variable, read at
+    (``EMAIL_VALIDATION_API_KEY``, ``_BASE_URL``, ``_STOP_STATUSES``, ``_STOP_ON_REMOVE``, ``_FAIL_OPEN``,
+    ``_CHECK_TIMEOUT``, ``_TIMEOUT``, ``_MESSAGES``). ``api_key``: your key (default: the ``EV_API_KEY`` environment variable, read at
     the first check). ``base_url``: ``EV_BASE_URL``, else ``https://api.email-validation.org``; ``EU_BASE_URL`` for
     EU data residency (the same key works). Only our two origins (plain ``http://`` only to localhost); anything else
-    raises here. ``stop_statuses``: the statuses that refuse (default ``invalid`` and ``disposable``). ``fail_open``:
+    raises here. ``stop_statuses``: the statuses that refuse (default ``invalid`` and ``disposable``).
+    ``stop_on_remove``: ``True`` also refuses every result whose action is ``remove``, whatever its status, such as a
+    known spam trap (default ``False``). ``fail_open``:
     a check that cannot be made lets the request go on (default) or, with ``False``, refuses it. ``check_timeout``:
     seconds our API may spend (5 to 15, default 5); ``timeout``: seconds this app waits (default ``check_timeout`` +
     3). ``messages``: replaces refusal sentences by verdict (see ``MESSAGES``). ``transport``: the SDK's synchronous
@@ -78,6 +82,7 @@ class EmailValidation:
         api_key: str | None = None,
         base_url: str | None = None,
         stop_statuses: Iterable[str] = DEFAULT_STOP_STATUSES,
+        stop_on_remove: bool = False,
         fail_open: bool = True,
         check_timeout: int = 5,
         timeout: float | None = None,
@@ -91,6 +96,7 @@ class EmailValidation:
             "api_key": key,
             "base_url": base_url,
             "stop_statuses": stop_statuses,
+            "stop_on_remove": stop_on_remove,
             "fail_open": fail_open,
             "check_timeout": check_timeout,
             "timeout": timeout,
@@ -154,6 +160,7 @@ def check_email(
     *,
     email: Any = _UNSET,
     stop_statuses: Iterable[str] | None = None,
+    stop_on_remove: bool | None = None,
     missing: Literal["next", "refuse"] = "next",
     malformed: Literal["refuse", "next"] = "refuse",
 ) -> EmailCheck:
@@ -164,7 +171,8 @@ def check_email(
     rest of the view does not run. ``missing`` (absent, null or blank): ``"next"`` returns an unchecked
     ``EmailCheck`` for your view to answer, ``"refuse"`` answers 422 ``email_missing``. ``malformed`` (not a string,
     two form values, a JSON body that is not an object, or not shaped ``x@y``): ``"refuse"`` answers 422
-    ``email_not_an_address``, ``"next"`` returns an unchecked ``EmailCheck``. Neither is sent. ``stop_statuses`` replaces the app's for this call.
+    ``email_not_an_address``, ``"next"`` returns an unchecked ``EmailCheck``. Neither is sent. ``stop_statuses`` and
+    ``stop_on_remove`` replace the app's for this call.
     """
     if not isinstance(field, str) or not field:
         raise TypeError("email-validation: field must be a non-empty string")
@@ -173,6 +181,7 @@ def check_email(
     if malformed not in ("refuse", "next"):
         raise ValueError("email-validation: malformed must be 'refuse' or 'next'")
     stops = stop_list(stop_statuses)
+    removes = on_remove(stop_on_remove)
     checker = checker_for()
     if email is _UNSET:
         value = _read_field(field)
@@ -188,7 +197,7 @@ def check_email(
         if malformed == "refuse":
             raise EmailRefused([checker.plain_refusal(loc, "not_an_address")])
         return EmailCheck(checked=False, stopped=False, not_checked=NotChecked("not_an_address"))
-    outcome = checker.decide(value.strip(), stops)
+    outcome = checker.decide(value.strip(), stops, removes)
     checker.raise_for(loc, outcome)
     return outcome
 

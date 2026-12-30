@@ -11,7 +11,7 @@ from typing import Any
 from wtforms.csrf.core import CSRFTokenField
 from wtforms.validators import StopValidation, ValidationError
 
-from ._core import EmailCheck, is_address, message_map, stop_list
+from ._core import EmailCheck, is_address, message_map, on_remove, stop_list
 from .extension import checker_for
 
 
@@ -25,17 +25,24 @@ class Deliverable:
     (``DataRequired`` or ``Optional`` decides that) or when the value is not shaped like an address (refused with
     ``messages["not_an_address"]``). A check that cannot be made passes (fail open) or,
     with the app's ``fail_open=False``, refuses with ``messages["unavailable"]``. After validation the field's
-    ``email_check`` holds the ``EmailCheck`` (or ``None`` when nothing was checked). ``stop_statuses`` and
-    ``messages`` replace the app's for this field.
+    ``email_check`` holds the ``EmailCheck`` (or ``None`` when nothing was checked). ``stop_statuses``,
+    ``messages`` and ``stop_on_remove`` replace the app's for this field.
     """
 
-    def __init__(self, stop_statuses: Iterable[str] | None = None, messages: Mapping[str, str] | None = None) -> None:
+    def __init__(
+        self,
+        stop_statuses: Iterable[str] | None = None,
+        messages: Mapping[str, str] | None = None,
+        stop_on_remove: bool | None = None,
+    ) -> None:
         self.stop_statuses = stop_list(stop_statuses)
+        self.stop_on_remove = on_remove(stop_on_remove)
         self.messages = message_map(messages)
 
     def __repr__(self) -> str:
         stops = None if self.stop_statuses is None else list(self.stop_statuses)
-        return f"Deliverable(stop_statuses={stops!r})"
+        removes = "" if self.stop_on_remove is None else f", stop_on_remove={self.stop_on_remove}"
+        return f"Deliverable(stop_statuses={stops!r}{removes})"
 
     def __call__(self, form: Any, field: Any) -> None:
         field.email_check = None
@@ -50,7 +57,7 @@ class Deliverable:
         messages = {**checker.messages, **self.messages}
         if not isinstance(value, str) or not is_address(value.strip()):
             raise ValidationError(messages["not_an_address"])
-        outcome: EmailCheck = checker.decide(value.strip(), self.stop_statuses)
+        outcome: EmailCheck = checker.decide(value.strip(), self.stop_statuses, self.stop_on_remove)
         field.email_check = outcome
         if not outcome.stopped:
             return

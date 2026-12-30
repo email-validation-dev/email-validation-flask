@@ -64,7 +64,7 @@ they differ: WTForms 3.3.0 dropped Python 3.10 (this package needs 3.11 or newer
    from email_validation_flask.forms import Deliverable
 
    app = Flask(__name__)
-   ev = EmailValidation(app)  # the key from the EV_API_KEY environment variable
+   ev = EmailValidation(app, stop_on_remove=True)  # the key from the EV_API_KEY environment variable
 
 
    @app.post("/signup")
@@ -168,6 +168,7 @@ never on a request.
 | `api_key` | `EMAIL_VALIDATION_API_KEY` | the `EV_API_KEY` environment variable, read at the first check | your API key |
 | `base_url` | `EMAIL_VALIDATION_BASE_URL` | `EV_BASE_URL`, else `https://api.email-validation.org` | `https://api-eu.email-validation.org` (`email_validation.EU_BASE_URL`) for EU data residency, the same key. Only our two hosts (plain `http://` only to `localhost`, `127.0.0.1` or `[::1]`, for a local stand-in): the key is never sent anywhere else. Set but empty is refused: leave it unset for the default. |
 | `stop_statuses` | `EMAIL_VALIDATION_STOP_STATUSES` | `["invalid", "disposable"]` | the statuses that refuse, from `valid`, `invalid`, `catch_all`, `unknown`, `disposable`; `[]` refuses nothing |
+| `stop_on_remove` | `EMAIL_VALIDATION_STOP_ON_REMOVE` | `False` | `True`, as in the quickstart, also refuses every result with the action `remove`, whatever its status and whatever `stop_statuses` says: a known spam trap or complainer is `valid` with `remove`. An `unknown` result is never refused by it |
 | `fail_open` | `EMAIL_VALIDATION_FAIL_OPEN` | `True` | a check that cannot be made lets the request go on; `False` answers 503 `email_unavailable` from `check_email()` (with `Retry-After` when our API gave one) and fails the field with "We could not check this address right now." |
 | `check_timeout` | `EMAIL_VALIDATION_CHECK_TIMEOUT` | `5` | seconds our API may spend on the check (5 to 15; a slower check comes back `unknown`, reason `timeout`, free) |
 | `timeout` | `EMAIL_VALIDATION_TIMEOUT` | `check_timeout` + 3 | seconds the app waits for our answer |
@@ -175,23 +176,25 @@ never on a request.
 | `transport` | | the SDK's `HttpxTransport` | the SDK's synchronous transport (a proxy, or a test's stub); one you pass is yours to close: `ev.close(app)` leaves it open |
 | `logger` | | `logging.getLogger("email_validation_flask")` | where the one-line warnings go |
 
-`check_email(field="email", *, email=…, stop_statuses=None, missing="next", malformed="refuse")`:
+`check_email(field="email", *, email=…, stop_statuses=None, stop_on_remove=None, missing="next", malformed="refuse")`:
 
 | Option | Default | |
 |---|---|---|
 | `field` | `"email"` | the field of a JSON object body or a form (`application/x-www-form-urlencoded`, `multipart/form-data`) |
 | `email` | read from the request | a value from anywhere else: `check_email(email=request.args.get("email"))`; the refusal's `loc` is then `["email"]` (the `field` name) |
 | `stop_statuses` | the app's | the statuses this call refuses |
+| `stop_on_remove` | the app's | whether this call also refuses every address with the action `remove` |
 | `missing` | `"next"` | no address (absent, `null` or blank): `"next"` returns an unchecked `EmailCheck` for your view to answer; `"refuse"` answers 422 `email_missing` |
 | `malformed` | `"refuse"` | a value that is there but is not an address (a list, a number, two form values, a JSON body that is not an object, longer than 254 characters, not `x@y`): `"refuse"` answers 422 `email_not_an_address`; `"next"` returns an unchecked `EmailCheck` |
 
-`Deliverable(stop_statuses=None, messages=None)`: the field's own stop list and sentences, over the app's.
+`Deliverable(stop_statuses=None, messages=None, stop_on_remove=None)`: the field's own rules and sentences, over the
+app's.
 
 ## What the request gets back
 
 | Our status | Default | With your `stop_statuses` |
 |---|---|---|
-| `valid` | goes on | refused (`email_valid`) if you listed it |
+| `valid` | goes on; with `stop_on_remove=True` refused when its action is `remove` (422 `email_refused`, `ctx.status` null) | refused (`email_valid`) if you listed it |
 | `invalid` | refused: 422 `email_invalid`, or the field fails | goes on if you left it out |
 | `disposable` | refused: 422 `email_disposable`, or the field fails | goes on if you left it out |
 | `catch_all` | goes on | refused (`email_catch_all`) if you listed it |
@@ -230,7 +233,7 @@ answer that is not a result) or `internal_error`.
 ## What it does
 
 - **One attempt, never retried.** `POST /v1/validate` with `{"email": …, "timeout": 5}` (the address trimmed,
-  nothing else of the request), `Authorization: Bearer <key>`, `User-Agent: email-validation-flask/1.1.7
+  nothing else of the request), `Authorization: Bearer <key>`, `User-Agent: email-validation-flask/1.2.0
   (email-validation-python/<SDK version>)`, redirects never followed. A check is never retried: it may already have
   been charged, and the person is waiting.
 - **One client per app.** Built at the first check and kept for every request and thread (its connections are
