@@ -233,7 +233,7 @@ answer that is not a result) or `internal_error`.
 ## What it does
 
 - **One attempt, never retried.** `POST /v1/validate` with `{"email": …, "timeout": 5}` (the address trimmed,
-  nothing else of the request), `Authorization: Bearer <key>`, `User-Agent: email-validation-flask/1.2.0
+  nothing else of the request), `Authorization: Bearer <key>`, `User-Agent: email-validation-flask/1.2.1
   (email-validation-python/<SDK version>)`, redirects never followed. A check is never retried: it may already have
   been charged, and the person is waiting.
 - **One client per app.** Built at the first check and kept for every request and thread (its connections are

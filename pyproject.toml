@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "email-validation-flask"
-version = "1.2.0"
+version = "1.2.1"
 description = "Flask extension, WTForms validator and JSON-route check for email-validation.org: refuses addresses that cannot receive email."
 readme = "README.md"
 requires-python = ">=3.11"

@@ -1,6 +1,11 @@
 # Changelog
 
-## [1.2.0] - 2026-12-30
+## [1.2.1] - 2027-01-01
+
+- The instructions in the download now install the package from PyPI. No change in the code. Please update to
+  1.2.1.
+
+## [1.2.0] - 2026-12-29
 
 - `stop_on_remove`: also refuses every address whose result has the action `remove`, whatever its status and whatever
   `stop_statuses` says. A known spam trap or complainer is `valid` with the action `remove`; the person gets the type
